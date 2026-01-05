@@ -2,62 +2,95 @@ import { useState } from "react";
 import axios from "axios";
 
 function App() {
-  const [query, setQuery] = useState("");
-  const [movies, setMovies] = useState([]);
-  const [details, setDetails] = useState(null);
+  const [userInput, setUserInput] = useState("");
+  const [recommendations, setRecommendations] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
 
-  const searchMovies = async () => {
-    const res = await axios.get(
-      `http://localhost:5000/api/movies?query=${query}`
-    );
-    setMovies(res.data.Search || []);
-    setDetails(null);
+  const getRecommendations = async () => {
+    if (!userInput.trim()) {
+      setError("Please enter your movie preferences");
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    setRecommendations([]);
+
+    try {
+      const res = await axios.post("http://localhost:5000/api/recommend", {
+        userInput: userInput.trim(),
+      });
+
+      if (res.data.success) {
+        setRecommendations(res.data.recommendations);
+      } else {
+        setError("Failed to get recommendations");
+      }
+    } catch (err) {
+      console.error("Error:", err);
+      setError(
+        err.response?.data?.message || "Failed to get recommendations. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const getDetails = async (id) => {
-    const res = await axios.get(`http://localhost:5000/api/movie/${id}`);
-    setDetails(res.data);
+  const handleKeyPress = (e) => {
+    if (e.key === "Enter" && !loading) {
+      getRecommendations();
+    }
   };
 
   return (
     <div className="container">
-      <h1>🎬 Movie Recommendation App</h1>
+      <h1>🎬 AI Movie Recommendation App</h1>
+      <p className="subtitle">Powered by Google Gemini AI</p>
 
-      <input
-        type="text"
-        placeholder="Search movies like Batman, Avengers..."
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
-      <button onClick={searchMovies}>Search</button>
-
-      <div className="movies">
-        {movies.map((movie) => (
-          <div
-            key={movie.imdbID}
-            className="card"
-            onClick={() => getDetails(movie.imdbID)}
-          >
-            <img src={movie.Poster} />
-            <h4>{movie.Title}</h4>
-            <p>{movie.Year}</p>
-          </div>
-        ))}
+      <div className="search-box">
+        <input
+          type="text"
+          placeholder="e.g., I love sci-fi movies with time travel..."
+          value={userInput}
+          onChange={(e) => setUserInput(e.target.value)}
+          onKeyPress={handleKeyPress}
+          disabled={loading}
+        />
+        <button onClick={getRecommendations} disabled={loading || !userInput.trim()}>
+          {loading ? "Getting Recommendations..." : "Get Recommendations"}
+        </button>
       </div>
 
-      {details && (
-        <div className="details">
-          <h2>{details.Title}</h2>
-          <img src={details.Poster} />
-          <p>
-            <b>Genre:</b> {details.Genre}
-          </p>
-          <p>
-            <b>Rating:</b> {details.imdbRating}
-          </p>
-          <p>
-            <b>Plot:</b> {details.Plot}
-          </p>
+      {error && <div className="error">{error}</div>}
+
+      {recommendations.length > 0 && (
+        <div className="recommendations">
+          <h2>🍿 Recommended Movies for You:</h2>
+          <div className="movies">
+            {recommendations.map((movie, index) => (
+              <div key={index} className="card">
+                <div className="card-number">{index + 1}</div>
+                <h3>{movie.title}</h3>
+                <div className="movie-info">
+                  <p><strong>Year:</strong> {movie.year}</p>
+                  <p><strong>Director:</strong> {movie.director}</p>
+                  <p><strong>Genre:</strong> {movie.genre}</p>
+                </div>
+                <p className="reason">
+                  <strong>Why this movie?</strong><br />
+                  {movie.reason}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {loading && (
+        <div className="loading">
+          <div className="spinner"></div>
+          <p>AI is finding perfect movies for you...</p>
         </div>
       )}
     </div>
